@@ -2,6 +2,7 @@
 #define CPPBOX_CLASSIFIERS_HPP
 
 #include <concepts>
+#include <functional>
 
 namespace cppbox {
 
@@ -33,28 +34,32 @@ public:
 
 /**
  * @brief Binary classifier of a value against a single threshold, classifying it as true (e.g. in contact) if and only
- * if it is greater than the threshold. The classifier is stateless.
+ * if it compares to the threshold, by default if it is greater than the threshold (e.g. `std::less<T>` for less than).
+ * The classifier is stateless.
  *
- * @tparam T_ value type, totally ordered (for floating point, a NaN value is classified as false)
+ * @tparam T_ value type, totally ordered (for floating point, a NaN value is classified as false by the standard
+ * comparisons)
+ * @tparam Compare_ comparison of a value with the threshold
  */
-template<std::totally_ordered T_>
+template<std::totally_ordered T_, std::relation<T_, T_> Compare_ = std::greater<T_>>
 class ThresholdClassifier : public ClassifierBase<T_> {
 public:
     using Base = ClassifierBase<T_>;
     using typename Base::T;
+    using Compare = Compare_;
 
     /**
      * @brief Construct a threshold classifier.
      *
-     * @param threshold_ threshold above which a value is classified as true
+     * @param threshold_ threshold against which a value is compared
      */
     explicit ThresholdClassifier(const T& threshold_);
 
     /**
-     * @brief Classify a value, \f$ c = v > \theta \f$.
+     * @brief Classify a value, \f$ c = v \succ \theta \f$, with \f$ \succ \f$ the comparison (by default \f$ > \f$).
      *
      * @param value
-     * @return true if the value is greater than the threshold
+     * @return true if the value compares to the threshold
      * @return false otherwise
      */
     bool classify(const T& value) override;
@@ -67,38 +72,48 @@ public:
     const T& threshold() const;
 
 private:
-    // Threshold above which a value is classified as true
+    // Threshold against which a value is compared
     T threshold_;
 };
 
 /**
- * @brief Binary classifier with hysteresis (a Schmitt trigger), which switches to true when a value rises above the
- * rising threshold, switches to false when a value falls below the falling threshold, and otherwise holds its state.
- * With equal thresholds, it classifies as a `ThresholdClassifier`, except that it holds its state for a value equal to
- * the thresholds.
+ * @brief Binary classifier with hysteresis (a Schmitt trigger), with a lower and an upper threshold. It switches to
+ * true when a value is beyond both thresholds, to false when both thresholds are beyond a value, and otherwise holds
+ * its state. A value is beyond a threshold if it compares to it, by default if it is greater than it, so that the state
+ * switches to true above the upper threshold and to false below the lower threshold (with `std::less<T>`, true below
+ * the lower threshold and false above the upper threshold). With equal thresholds, it classifies as a
+ * `ThresholdClassifier` with the same comparison, except that it holds its state for a value equal to the thresholds.
  *
- * @tparam T_ value type, totally ordered (for floating point, a NaN value holds the state)
+ * @tparam T_ value type, totally ordered (for floating point, a NaN value holds the state with the standard
+ * comparisons)
+ * @tparam Compare_ comparison of a value with the thresholds
  */
-template<std::totally_ordered T_>
+template<std::totally_ordered T_, std::relation<T_, T_> Compare_ = std::greater<T_>>
 class SchmittTrigger : public ClassifierBase<T_> {
 public:
     using Base = ClassifierBase<T_>;
     using typename Base::T;
+    using Compare = Compare_;
 
     /**
      * @brief Construct a Schmitt trigger.
      *
-     * @param falling_threshold_ threshold below which a value switches the state to false
-     * @param rising_threshold_ threshold above which a value switches the state to true, which must be greater than
-     * or equal to the falling threshold
+     * @param lower_threshold_ lower threshold, below which a value switches the state (to false by default)
+     * @param upper_threshold_ upper threshold, above which a value switches the state (to true by default), which must
+     * be greater than or equal to the lower threshold
      * @param state_ initial state
+     * @throws std::invalid_argument if the upper threshold is not greater than or equal to the lower threshold
      */
-    explicit SchmittTrigger(const T& falling_threshold_, const T& rising_threshold_, const bool state_ = false);
+    explicit SchmittTrigger(const T& lower_threshold_, const T& upper_threshold_, const bool state_ = false);
 
     /**
-     * @brief Classify a value, updating and returning the state \f$ c \f$:
+     * @brief Classify a value, updating and returning the state \f$ c \f$, with \f$ \succ \f$ the comparison (by
+     * default \f$ > \f$):
      * \f[
-     *      c \leftarrow \begin{cases} \text{true} & v > \theta_r \\ \text{false} & v < \theta_f \\ c & \text{otherwise}
+     *      c \leftarrow \begin{cases}
+     *          \text{true} & v \succ \theta_l \wedge v \succ \theta_u \\
+     *          \text{false} & \theta_l \succ v \wedge \theta_u \succ v \\
+     *          c & \text{otherwise}
      *      \end{cases}
      * \f]
      *
@@ -108,18 +123,18 @@ public:
     bool classify(const T& value) override;
 
     /**
-     * @brief Get the falling threshold \f$ \theta_f \f$.
+     * @brief Get the lower threshold \f$ \theta_l \f$.
      *
      * @return const T&
      */
-    const T& falling_threshold() const;
+    const T& lower_threshold() const;
 
     /**
-     * @brief Get the rising threshold \f$ \theta_r \f$.
+     * @brief Get the upper threshold \f$ \theta_u \f$.
      *
      * @return const T&
      */
-    const T& rising_threshold() const;
+    const T& upper_threshold() const;
 
     /**
      * @brief Set the state, e.g. to reset the classifier.
@@ -136,10 +151,10 @@ public:
     bool state() const;
 
 private:
-    // Threshold below which a value switches the state to false
-    T falling_threshold_;
-    // Threshold above which a value switches the state to true
-    T rising_threshold_;
+    // Lower threshold
+    T lower_threshold_;
+    // Upper threshold, greater than or equal to the lower threshold
+    T upper_threshold_;
     // Current classification
     bool state_;
 };

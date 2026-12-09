@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <functional>
 #include <limits>
 #include <memory>
 #include <stdexcept>
@@ -36,31 +37,57 @@ TEST(threshold_classifier, classify_nan) {
     EXPECT_FALSE(classifier.classify(std::numeric_limits<double>::quiet_NaN()));
 }
 
+TEST(threshold_classifier, classify_less) {
+    cppbox::ThresholdClassifier<double, std::less<double>> classifier(2.0);
+    EXPECT_EQ(classifier.threshold(), 2.0);
+    EXPECT_TRUE(classifier.classify(-1.0));
+    EXPECT_FALSE(classifier.classify(2.0));
+    EXPECT_FALSE(classifier.classify(2.5));
+    EXPECT_TRUE(classifier.classify(1.5));
+    EXPECT_FALSE(classifier.classify(std::numeric_limits<double>::quiet_NaN()));
+}
+
 TEST(schmitt_trigger, construct) {
     const cppbox::SchmittTrigger<double> trigger(1.0, 3.0);
-    EXPECT_EQ(trigger.falling_threshold(), 1.0);
-    EXPECT_EQ(trigger.rising_threshold(), 3.0);
+    EXPECT_EQ(trigger.lower_threshold(), 1.0);
+    EXPECT_EQ(trigger.upper_threshold(), 3.0);
     EXPECT_FALSE(trigger.state());
     EXPECT_TRUE(cppbox::SchmittTrigger<double>(1.0, 3.0, true).state());
     EXPECT_NO_THROW(cppbox::SchmittTrigger<double>(2.0, 2.0));
     EXPECT_THROW(cppbox::SchmittTrigger<double>(3.0, 1.0), std::invalid_argument);
+    EXPECT_THROW(cppbox::SchmittTrigger<double>(std::numeric_limits<double>::quiet_NaN(), 1.0), std::invalid_argument);
+    EXPECT_THROW((cppbox::SchmittTrigger<double, std::less<double>>(3.0, 1.0)), std::invalid_argument);
 }
 
 TEST(schmitt_trigger, classify) {
     cppbox::SchmittTrigger<double> trigger(1.0, 3.0);
-    // Rising through the band holds false until above the rising threshold
+    // Rising through the band holds false until above the upper threshold
     EXPECT_FALSE(trigger.classify(0.0));
     EXPECT_FALSE(trigger.classify(2.0));
     EXPECT_FALSE(trigger.classify(3.0));
     EXPECT_TRUE(trigger.classify(3.5));
     EXPECT_TRUE(trigger.state());
-    // Falling through the band holds true until below the falling threshold
+    // Falling through the band holds true until below the lower threshold
     EXPECT_TRUE(trigger.classify(2.0));
     EXPECT_TRUE(trigger.classify(1.0));
     EXPECT_FALSE(trigger.classify(0.5));
     EXPECT_FALSE(trigger.state());
     // Values within the band hold the state
     EXPECT_FALSE(trigger.classify(2.0));
+}
+
+TEST(schmitt_trigger, classify_less) {
+    cppbox::SchmittTrigger<double, std::less<double>> trigger(1.0, 3.0);
+    // Falling through the band holds false until below the lower threshold
+    EXPECT_FALSE(trigger.classify(4.0));
+    EXPECT_FALSE(trigger.classify(2.0));
+    EXPECT_FALSE(trigger.classify(1.0));
+    EXPECT_TRUE(trigger.classify(0.5));
+    // Rising through the band holds true until above the upper threshold
+    EXPECT_TRUE(trigger.classify(2.0));
+    EXPECT_TRUE(trigger.classify(3.0));
+    EXPECT_FALSE(trigger.classify(3.5));
+    EXPECT_FALSE(trigger.classify(std::numeric_limits<double>::quiet_NaN()));
 }
 
 TEST(schmitt_trigger, classify_equal_thresholds) {
