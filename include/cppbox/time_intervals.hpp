@@ -167,6 +167,22 @@ template<typename Times, IsTimePoint Time = std::ranges::range_value_t<Times>>
     requires(ForwardRangeOf<Times, Time>)
 std::vector<TimeInterval<Time>> intervals_of(const Times& times, const typename Time::duration max_gap);
 
+/**
+ * @brief Split an interval into the fewest equal parts with spans of at most `max_span`, i.e. the
+ * \f$ n = \lceil T / \Delta t_{max} \rceil \f$ consecutive intervals of span \f$ T / n \f$ (to the resolution of the
+ * time, with the last ending at the end of the interval), where \f$ T \f$ is the span of the interval. An interval with
+ * a zero span has no parts.
+ *
+ * @tparam Time
+ * @param interval
+ * @param max_span maximum span of a part
+ * @return std::vector<TimeInterval<Time>> sorted, each sharing its end with the start of the next
+ * @throws std::invalid_argument if `max_span` is not positive
+ */
+template<IsTimePoint Time>
+std::vector<TimeInterval<Time>> equal_parts_of(const TimeInterval<Time>& interval,
+        const typename Time::duration max_span);
+
 }
 
 #include "cppbox/impl/time_intervals.hpp"

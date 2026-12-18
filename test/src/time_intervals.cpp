@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <stdexcept>
 #include <vector>
 
 TEST(time_intervals, contains) {
@@ -155,4 +156,24 @@ TEST(time_intervals, intervals_of) {
     EXPECT_EQ(cppbox::intervals_of(times, Duration(5)),
             (std::vector<Interval>{Interval(Time{Duration(0)}, Time{Duration(15)})}));
     EXPECT_TRUE(cppbox::intervals_of(std::vector<Time>{}, Duration(3)).empty());
+}
+
+TEST(time_intervals, equal_parts_of) {
+    using Time = std::chrono::steady_clock::time_point;
+    using Duration = Time::duration;
+    using Interval = cppbox::TimeInterval<Time>;
+    // A span of 10 in parts of at most 4 needs 3 parts, of span 10 / 3 to the resolution, the last ending at the end
+    EXPECT_EQ(cppbox::equal_parts_of(Interval(Time{Duration(2)}, Time{Duration(12)}), Duration(4)),
+            (std::vector<Interval>{Interval(Time{Duration(2)}, Time{Duration(5)}),
+                    Interval(Time{Duration(5)}, Time{Duration(8)}), Interval(Time{Duration(8)}, Time{Duration(12)})}));
+    // A span that is a multiple of the maximum span has parts of exactly the maximum span
+    EXPECT_EQ(cppbox::equal_parts_of(Interval(Time{Duration(0)}, Time{Duration(12)}), Duration(4)),
+            (std::vector<Interval>{Interval(Time{Duration(0)}, Time{Duration(4)}),
+                    Interval(Time{Duration(4)}, Time{Duration(8)}), Interval(Time{Duration(8)}, Time{Duration(12)})}));
+    // A span within the maximum span is one part, and a zero span has none
+    EXPECT_EQ(cppbox::equal_parts_of(Interval(Time{Duration(0)}, Time{Duration(3)}), Duration(4)),
+            (std::vector<Interval>{Interval(Time{Duration(0)}, Time{Duration(3)})}));
+    EXPECT_TRUE(cppbox::equal_parts_of(Interval(Time{Duration(5)}, Time{Duration(5)}), Duration(4)).empty());
+    EXPECT_THROW(cppbox::equal_parts_of(Interval(Time{Duration(0)}, Time{Duration(3)}), Duration(0)),
+            std::invalid_argument);
 }
