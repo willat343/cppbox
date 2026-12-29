@@ -5,6 +5,7 @@
 
 #include "cppbox/exceptions.hpp"
 #include "cppbox/time.hpp"
+#include "cppbox/time_intervals.hpp"
 #include "cppbox/tracking.hpp"
 
 namespace cppbox {
@@ -99,6 +100,26 @@ inline auto Tracking<Element_, Time_>::first_time() const -> Time {
 template<typename Element_, IsTimePoint Time_>
 inline bool Tracking<Element_, Time_>::has_tracking_at(const Time time) const {
     return !tracking_.empty() && tracking_.start_time() <= time;
+}
+
+template<typename Element_, IsTimePoint Time_>
+auto Tracking<Element_, Time_>::intervals_of(const Element& element, const TimeInterval<Time>& interval) const
+        -> std::vector<TimeInterval<Time>> {
+    // Each run of equal updates from the one containing the interval's start, kept if equal to the element
+    std::vector<TimeInterval<Time>> runs;
+    int first = std::max(tracking_.time_keeper().find_index(interval.start()), 0);
+    while (first < static_cast<int>(tracking_.size()) && tracking_.time(first) <= interval.end()) {
+        int last = first;
+        while (last + 1 < static_cast<int>(tracking_.size()) &&
+                tracking_.element(last + 1) == tracking_.element(first)) {
+            ++last;
+        }
+        if (tracking_.element(first) == element) {
+            runs.emplace_back(tracking_.time(first), tracking_.time(last));
+        }
+        first = last + 1;
+    }
+    return intersection_of_sorted_disjoint(runs, std::vector<TimeInterval<Time>>{interval});
 }
 
 template<typename Element_, IsTimePoint Time_>

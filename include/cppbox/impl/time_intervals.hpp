@@ -3,8 +3,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cmath>
 #include <functional>
 #include <iterator>
+#include <stdexcept>
 
 #include "cppbox/exceptions.hpp"
 #include "cppbox/time_intervals.hpp"
@@ -135,6 +138,21 @@ std::vector<TimeInterval<Time>> intervals_of(const Times& times, const typename 
         }
     }
     return intervals;
+}
+
+template<IsTimePoint Time>
+std::vector<TimeInterval<Time>> equal_parts_of(const TimeInterval<Time>& interval,
+        const typename Time::duration max_span) {
+    throw_if(max_span <= Time::duration::zero(), "Maximum span of a part must be positive.", std::invalid_argument);
+    const typename Time::duration span = interval.span();
+    const typename Time::duration::rep num_parts = static_cast<typename Time::duration::rep>(
+            std::ceil(std::chrono::duration<double>(span) / std::chrono::duration<double>(max_span)));
+    std::vector<TimeInterval<Time>> parts;
+    parts.reserve(static_cast<std::size_t>(num_parts));
+    for (typename Time::duration::rep i = 0; i < num_parts; ++i) {
+        parts.emplace_back(interval.start() + span * i / num_parts, interval.start() + span * (i + 1) / num_parts);
+    }
+    return parts;
 }
 
 }

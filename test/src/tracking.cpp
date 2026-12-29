@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <vector>
 
 template<typename Element, cppbox::IsTimePoint Time>
 void update_and_check(cppbox::Tracking<Element, Time>& tracking, const Time time, const Element& element) {
@@ -265,4 +266,33 @@ TEST(binary_multi_tracking, update_all_with_same_element) {
     EXPECT_EQ(multi_tracking.tracking("a").last(), true);
     EXPECT_EQ(multi_tracking.tracking("b").last(), true);
     EXPECT_EQ(multi_tracking.synchronisation_time(), start + Duration(1));
+}
+
+TEST(binary_tracking, intervals_of) {
+    using Time = std::chrono::steady_clock::time_point;
+    using Duration = Time::duration;
+    using Interval = cppbox::TimeInterval<Time>;
+    cppbox::BinaryTracking<Time> tracking;
+    EXPECT_TRUE(tracking.intervals_of(true, Interval(Time{Duration(0)}, Time{Duration(10)})).empty());
+    // Runs of true over [0, 2], [5, 5] and [7, 8], and of false over [3, 4] and [6, 6]
+    for (const bool element : {true, true, true, false, false, true, false, true, true}) {
+        tracking.update(tracking.empty() ? Time{Duration(0)} : tracking.last_time() + Duration(1), element);
+    }
+    EXPECT_EQ(tracking.intervals_of(true, Interval(Time{Duration(0)}, Time{Duration(10)})),
+            (std::vector<Interval>{Interval(Time{Duration(0)}, Time{Duration(2)}),
+                    Interval(Time{Duration(5)}, Time{Duration(5)}), Interval(Time{Duration(7)}, Time{Duration(8)})}));
+    EXPECT_EQ(tracking.intervals_of(false, Interval(Time{Duration(0)}, Time{Duration(10)})),
+            (std::vector<Interval>{Interval(Time{Duration(3)}, Time{Duration(4)}),
+                    Interval(Time{Duration(6)}, Time{Duration(6)})}));
+    // Intersected with the interval, from within a run to within another
+    EXPECT_EQ(tracking.intervals_of(true, Interval(Time{Duration(1)}, Time{Duration(7)})),
+            (std::vector<Interval>{Interval(Time{Duration(1)}, Time{Duration(2)}),
+                    Interval(Time{Duration(5)}, Time{Duration(5)}), Interval(Time{Duration(7)}, Time{Duration(7)})}));
+    // Within a run, between its first and last updates
+    EXPECT_EQ(tracking.intervals_of(true, Interval(Time{Duration(0)}, Time{Duration(1)})),
+            (std::vector<Interval>{Interval(Time{Duration(0)}, Time{Duration(1)})}));
+    // None within a run of the other element, and the last run up to its last update
+    EXPECT_TRUE(tracking.intervals_of(true, Interval(Time{Duration(3)}, Time{Duration(4)})).empty());
+    EXPECT_EQ(tracking.intervals_of(true, Interval(Time{Duration(8)}, Time{Duration(20)})),
+            (std::vector<Interval>{Interval(Time{Duration(8)}, Time{Duration(8)})}));
 }

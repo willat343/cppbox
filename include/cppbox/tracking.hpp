@@ -4,6 +4,7 @@
 #include <ranges>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "cppbox/temporal_vector.hpp"
 #include "cppbox/time.hpp"
@@ -145,6 +146,17 @@ public:
      * @return false otherwise
      */
     bool has_tracking_at(const Time time) const;
+
+    /**
+     * @brief Get the intervals in which the tracking equals an element, within an interval: each run of updates equal
+     * to the element, from its first to its last update time, intersected with the interval. Between the last update
+     * of a run and the first of the next, the element is unknown, so it is in neither.
+     *
+     * @param element
+     * @param interval
+     * @return std::vector<TimeInterval<Time>> sorted and disjoint
+     */
+    std::vector<TimeInterval<Time>> intervals_of(const Element& element, const TimeInterval<Time>& interval) const;
 
     /**
      * @brief Check if tracking information has only been updated once.
